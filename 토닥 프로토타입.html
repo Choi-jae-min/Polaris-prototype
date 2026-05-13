@@ -1,0 +1,1098 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>토닥 (Todak) — 인터랙티브 프로토타입</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Dodum&family=IBM+Plex+Mono:wght@400;500;700&family=Bagel+Fat+One&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --paper: #f1e7d0;
+    --paper-2: #ead9b3;
+    --ink: #1c1a17;
+    --ink-soft: #4a4640;
+    --tomato: #e34a2f;
+    --mustard: #d9a527;
+    --moss: #4f6e3f;
+    --cream: #fbf3df;
+  }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: 'Gowun Dodum', system-ui, sans-serif;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image: radial-gradient(circle, rgba(28,26,23,0.10) 1px, transparent 1.2px);
+    background-size: 8px 8px;
+    opacity: 0.45;
+    mix-blend-mode: multiply;
+  }
+  * { box-sizing: border-box; }
+  button { font-family: inherit; cursor: pointer; border: none; background: none; color: inherit; padding: 0; }
+  #root { width: 100vw; height: 100vh; position: relative; z-index: 1; }
+  .display { font-family: 'Black Han Sans', 'Bagel Fat One', sans-serif; letter-spacing: -0.01em; }
+  .mono { font-family: 'IBM Plex Mono', monospace; }
+
+  /* Animations */
+  @keyframes todak-blink { 0%,92%,100%{transform:scaleY(1);} 95%{transform:scaleY(0.08);} }
+  @keyframes todak-breathe { 0%,100%{transform:scale(1) translateY(0);} 50%{transform:scale(1.02) translateY(-2px);} }
+  @keyframes todak-bounce { 0%,100%{transform:scale(1) translateY(0);} 40%{transform:scale(1.08, 0.92) translateY(0);} 70%{transform:scale(0.96, 1.04) translateY(-6px);} }
+  @keyframes todak-shake { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-4px) rotate(-2deg);} 75%{transform:translateX(4px) rotate(2deg);} }
+  @keyframes todak-fade { from{opacity:0;} to{opacity:1;} }
+  @keyframes todak-slide { from{opacity:0;transform:translateY(20px);} to{opacity:1;transform:translateY(0);} }
+  @keyframes todak-pop { 0%{transform:scale(0.7);opacity:0;} 60%{transform:scale(1.1);opacity:1;} 100%{transform:scale(1);opacity:1;} }
+  @keyframes todak-scan { 0%{transform:translateY(-100%);} 100%{transform:translateY(100%);} }
+  @keyframes todak-shard { 0%{transform:translate(0,0) rotate(0);opacity:1;} 100%{transform:translate(var(--dx),var(--dy)) rotate(var(--r));opacity:0;} }
+  @keyframes todak-toast { 0%{opacity:0;transform:translate(-50%,-8px);} 12%{opacity:1;transform:translate(-50%,0);} 88%{opacity:1;transform:translate(-50%,0);} 100%{opacity:0;transform:translate(-50%,-8px);} }
+  @keyframes todak-spin { from{transform:rotate(0);} to{transform:rotate(360deg);} }
+  @keyframes todak-pulse-ring { 0%{transform:scale(0.6);opacity:0.8;} 100%{transform:scale(1.6);opacity:0;} }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script type="text/babel" src="design-canvas.jsx"></script>
+<script type="text/babel" src="tweaks-panel.jsx"></script>
+
+<script type="text/babel" data-presets="react">
+(function(){
+const { useState, useEffect, useRef, useMemo } = React;
+
+// ─── DATA ────────────────────────────────────────────────
+const QUESTS = {
+  daily: [
+    { id:'water', emoji:'💧', title:'물 한 잔 마시기', sub:'컵을 들고 한 컷', reward:5,  diff:'쉬움', forced:'pass' },
+    { id:'stretch', emoji:'🧘', title:'스트레칭 5분', sub:'기지개 켠 모습', reward:5,  diff:'쉬움', forced:'pass' },
+    { id:'sky', emoji:'☁️', title:'오늘의 하늘 한 장', sub:'창밖이든 베란다든', reward:8, diff:'쉬움', forced:'pass' },
+    { id:'diary', emoji:'✏️', title:'일기 한 줄 쓰기', sub:'사진 + 한 줄 손글씨', reward:6, diff:'쉬움', forced:'fail' },
+  ],
+  general: [
+    { id:'walk', emoji:'🚶', title:'동네 30분 산책', sub:'바깥 풍경 한 장', reward:18, diff:'보통', forced:'pass' },
+    { id:'book', emoji:'📖', title:'책 30분 읽기', sub:'펼친 페이지 인증', reward:18, diff:'보통', forced:'review' },
+    { id:'cook', emoji:'🍳', title:'요리해서 한 끼', sub:'그릇 위 음식 사진', reward:22, diff:'보통', forced:'pass' },
+    { id:'cvs', emoji:'🏪', title:'편의점 다녀오기', sub:'영수증 또는 진열대', reward:14, diff:'보통', forced:'pass' },
+  ],
+  season: [
+    { id:'s1', emoji:'🏃', title:'운동 시즌 D1 · 가볍게 5분', sub:'시즌 1/7', reward:35, diff:'도전', forced:'pass', tag:'운동 시즌' },
+    { id:'s2', emoji:'🏃', title:'운동 시즌 D2 · 10분 걷기', sub:'시즌 2/7', reward:35, diff:'도전', forced:'pass', tag:'운동 시즌' },
+    { id:'s3', emoji:'🏃', title:'운동 시즌 D3 · 스쿼트 10개', sub:'시즌 3/7', reward:40, diff:'도전', forced:'pass', tag:'운동 시즌' },
+  ],
+};
+
+const SHOP = [
+  { id:'beret',  name:'베레모',     price:24, slot:'hat', emoji:'🎩', kind:'beret' },
+  { id:'cap',    name:'캡 모자',    price:18, slot:'hat', emoji:'🧢', kind:'cap' },
+  { id:'crown',  name:'별 왕관',   price:60, slot:'hat', emoji:'👑', kind:'crown' },
+  { id:'glass',  name:'동그란 안경', price:22, slot:'face', emoji:'👓', kind:'glasses' },
+  { id:'blush',  name:'볼터치',    price:10, slot:'face', emoji:'🌸', kind:'blush' },
+  { id:'scarf',  name:'노란 스카프', price:28, slot:'neck', emoji:'🧣', kind:'scarf' },
+  { id:'cape',   name:'시즌 망토',  price:75, slot:'neck', emoji:'🦸', kind:'cape', season:true },
+  { id:'plant',  name:'화분 친구',  price:30, slot:'room', emoji:'🪴', kind:'plant' },
+  { id:'rug',    name:'러그 깔기',  price:35, slot:'room', emoji:'🟫', kind:'rug' },
+];
+
+const ACHIEVEMENTS = [
+  { id:'a1', name:'첫 인증',       desc:'미션 1회 완료',     done:true,  type:'누적', reward:5  },
+  { id:'a2', name:'10 콤보',       desc:'미션 10회 완료',    done:true,  type:'누적', reward:15 },
+  { id:'a3', name:'한 주 개근',     desc:'7일 연속 출석',     done:true,  type:'누적', reward:25 },
+  { id:'a4', name:'아침형 토닥',    desc:'오전 미션 5회',     done:false, type:'도전', reward:20, prog:[3,5] },
+  { id:'a5', name:'시즌 완주',     desc:'스토리 시즌 클리어', done:false, type:'도전', reward:60, prog:[2,7] },
+  { id:'a6', name:'코디 입문',     desc:'첫 아이템 장착',     done:true,  type:'탐험', reward:10 },
+  { id:'a7', name:'요리사',       desc:'요리 미션 3회',     done:false, type:'탐험', reward:18, prog:[1,3] },
+  { id:'a8', name:'전 카테고리',   desc:'카테고리 4종 경험', done:false, type:'탐험', reward:30, prog:[3,4] },
+];
+
+// ─── MASCOT 토닥이 ────────────────────────────────
+function Todak({ size=180, mood='idle', equipped={}, onTap, key2 }) {
+  const anim = {
+    idle:    'todak-breathe 3.2s ease-in-out infinite',
+    bounce:  'todak-bounce 0.9s ease-out',
+    shake:   'todak-shake 0.4s ease-in-out 2',
+    sleep:   'todak-breathe 4s ease-in-out infinite',
+  }[mood] || 'todak-breathe 3.2s ease-in-out infinite';
+
+  const W = size, H = size;
+  // base blob
+  return (
+    <div onClick={onTap} style={{ width:W, height:H, position:'relative', cursor:'pointer', animation:anim }}>
+      <svg viewBox="0 0 200 200" width={W} height={H} style={{ overflow:'visible' }}>
+        {/* shadow */}
+        <ellipse cx="100" cy="178" rx="58" ry="8" fill="rgba(28,26,23,0.18)" />
+        {/* body — soft round dumpling */}
+        <path d="M40 110 Q40 50 100 50 Q160 50 160 110 Q160 168 100 168 Q40 168 40 110 Z" fill="#f7d36a" stroke="#1c1a17" strokeWidth="3" />
+        {/* belly highlight */}
+        <ellipse cx="80" cy="100" rx="22" ry="14" fill="#fde7a4" opacity="0.7" />
+        {/* eyes */}
+        <g style={{ transformOrigin:'85px 110px', animation:'todak-blink 4.5s infinite' }}>
+          <circle cx="78" cy="108" r="6" fill="#1c1a17" />
+          <circle cx="76" cy="106" r="1.8" fill="#fff" />
+        </g>
+        <g style={{ transformOrigin:'118px 110px', animation:'todak-blink 4.5s infinite' }}>
+          <circle cx="118" cy="108" r="6" fill="#1c1a17" />
+          <circle cx="116" cy="106" r="1.8" fill="#fff" />
+        </g>
+        {/* mouth */}
+        {mood === 'sleep' ?
+          <path d="M88 130 Q98 132 108 130" stroke="#1c1a17" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+          :
+          <path d="M85 128 Q98 138 111 128" stroke="#1c1a17" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+        }
+        {/* blush */}
+        {equipped.face === 'blush' && (<>
+          <ellipse cx="62" cy="125" rx="8" ry="4.5" fill="#e34a2f" opacity="0.55" />
+          <ellipse cx="134" cy="125" rx="8" ry="4.5" fill="#e34a2f" opacity="0.55" />
+        </>)}
+        {/* glasses */}
+        {equipped.face === 'glasses' && (
+          <g stroke="#1c1a17" strokeWidth="2.5" fill="none">
+            <circle cx="78" cy="108" r="11" fill="rgba(255,255,255,0.15)" />
+            <circle cx="118" cy="108" r="11" fill="rgba(255,255,255,0.15)" />
+            <line x1="89" y1="108" x2="107" y2="108" />
+          </g>
+        )}
+        {/* hat */}
+        {equipped.hat === 'beret' && (
+          <g>
+            <ellipse cx="100" cy="56" rx="46" ry="14" fill="#e34a2f" stroke="#1c1a17" strokeWidth="3" />
+            <circle cx="124" cy="48" r="5" fill="#e34a2f" stroke="#1c1a17" strokeWidth="2.5" />
+          </g>
+        )}
+        {equipped.hat === 'cap' && (
+          <g>
+            <rect x="58" y="46" width="84" height="20" rx="10" fill="#4f6e3f" stroke="#1c1a17" strokeWidth="3" />
+            <path d="M142 58 Q166 58 166 70 L142 70 Z" fill="#4f6e3f" stroke="#1c1a17" strokeWidth="3" />
+          </g>
+        )}
+        {equipped.hat === 'crown' && (
+          <g>
+            <path d="M58 60 L70 38 L84 58 L100 32 L116 58 L130 38 L142 60 Z" fill="#d9a527" stroke="#1c1a17" strokeWidth="3" strokeLinejoin="round" />
+            <circle cx="100" cy="44" r="4" fill="#e34a2f" stroke="#1c1a17" strokeWidth="2" />
+          </g>
+        )}
+        {/* scarf / cape */}
+        {equipped.neck === 'scarf' && (
+          <g>
+            <path d="M55 156 Q100 178 145 156 L150 168 Q100 192 50 168 Z" fill="#d9a527" stroke="#1c1a17" strokeWidth="3" strokeLinejoin="round" />
+          </g>
+        )}
+        {equipped.neck === 'cape' && (
+          <g>
+            <path d="M50 152 Q100 188 150 152 L156 176 Q100 200 44 176 Z" fill="#4f6e3f" stroke="#1c1a17" strokeWidth="3" strokeLinejoin="round" />
+            <path d="M80 168 L100 178 L120 168" stroke="#fbf3df" strokeWidth="2" fill="none" />
+          </g>
+        )}
+        {/* little feet */}
+        <ellipse cx="78" cy="170" rx="10" ry="4" fill="#1c1a17" />
+        <ellipse cx="122" cy="170" rx="10" ry="4" fill="#1c1a17" />
+      </svg>
+    </div>
+  );
+}
+
+// ─── PHONE FRAME ────────────────────────────────
+function Phone({ children, width=400, height=820 }) {
+  return (
+    <div style={{ width, height, borderRadius:54, padding:14, background:'#1c1a17', boxShadow:'0 24px 60px rgba(28,26,23,0.35), inset 0 0 0 2px #2a2620', position:'relative' }}>
+      <div style={{ width:'100%', height:'100%', borderRadius:44, background:'var(--cream)', overflow:'hidden', position:'relative' }}>
+        {/* status bar */}
+        <div style={{ height:36, display:'flex', alignItems:'center', justifyContent:'space-between', padding:'0 22px', fontFamily:'IBM Plex Mono, monospace', fontSize:12, fontWeight:600, color:'var(--ink)', position:'absolute', top:0, left:0, right:0, zIndex:50 }}>
+          <span>9:41</span>
+          <div style={{ width:108, height:26, background:'#1c1a17', borderRadius:14, position:'absolute', left:'50%', transform:'translateX(-50%)', top:8 }} />
+          <span style={{ display:'flex', gap:4, alignItems:'center' }}>
+            <span>●●●</span>
+            <span style={{ display:'inline-block', width:22, height:10, border:'1.5px solid var(--ink)', borderRadius:2, position:'relative' }}>
+              <span style={{ position:'absolute', inset:1.5, background:'var(--ink)', width:'70%' }} />
+            </span>
+          </span>
+        </div>
+        {/* content */}
+        <div style={{ position:'absolute', inset:0, paddingTop:36 }}>
+          {children}
+        </div>
+        {/* home indicator */}
+        <div style={{ position:'absolute', bottom:6, left:'50%', transform:'translateX(-50%)', width:120, height:5, borderRadius:3, background:'var(--ink)', opacity:0.85, zIndex:50 }} />
+      </div>
+    </div>
+  );
+}
+
+// ─── STAR FRAGMENT ICON ────────────────────────────────
+const Shard = ({ size=14 }) => (
+  <svg width={size} height={size} viewBox="0 0 20 20" style={{ verticalAlign:'-2px' }}>
+    <path d="M10 1 L12 8 L19 10 L12 12 L10 19 L8 12 L1 10 L8 8 Z" fill="#d9a527" stroke="#1c1a17" strokeWidth="1.4" strokeLinejoin="round" />
+  </svg>
+);
+
+// ─── TOP BANNER (zine masthead) ────────────────────────────────
+function Mast({ left, right, big }) {
+  return (
+    <div style={{ padding:'10px 22px 14px', display:'flex', alignItems:'flex-end', justifyContent:'space-between', borderBottom:'2px solid var(--ink)', background:'var(--cream)' }}>
+      <div>
+        <div className="mono" style={{ fontSize:10, letterSpacing:'0.18em', color:'var(--ink-soft)', textTransform:'uppercase' }}>{left}</div>
+        <div className="display" style={{ fontSize:30, lineHeight:1, marginTop:4, color:'var(--ink)' }}>{big}</div>
+      </div>
+      <div className="mono" style={{ fontSize:10, color:'var(--ink-soft)', textAlign:'right', lineHeight:1.5 }}>{right}</div>
+    </div>
+  );
+}
+
+// ─── BOTTOM NAV ────────────────────────────────
+function Tabs({ tab, setTab }) {
+  const tabs = [
+    { id:'home', label:'홈', icon:'◉' },
+    { id:'quest', label:'퀘스트', icon:'☑' },
+    { id:'shop', label:'상점', icon:'✦' },
+    { id:'sky', label:'업적', icon:'✺' },
+    { id:'me', label:'마이', icon:'◐' },
+  ];
+  return (
+    <div style={{ position:'absolute', left:0, right:0, bottom:0, background:'var(--paper)', borderTop:'2px solid var(--ink)', display:'flex', padding:'8px 6px 22px' }}>
+      {tabs.map(t => (
+        <button key={t.id} onClick={()=>setTab(t.id)} style={{ flex:1, display:'flex', flexDirection:'column', alignItems:'center', gap:2, padding:'6px 0', opacity: tab===t.id?1:0.45 }}>
+          <span style={{ fontSize:18, color:'var(--ink)' }}>{t.icon}</span>
+          <span className="mono" style={{ fontSize:10, fontWeight:700, color:'var(--ink)', letterSpacing:'0.05em' }}>{t.label}</span>
+          {tab===t.id && <span style={{ width:22, height:3, background:'var(--tomato)', marginTop:1 }} />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ─── LOGIN ────────────────────────────────
+function LoginScreen({ onIn }) {
+  return (
+    <div style={{ height:'100%', display:'flex', flexDirection:'column', padding:'40px 28px 30px', position:'relative', animation:'todak-fade 0.6s' }}>
+      <div className="mono" style={{ fontSize:10, letterSpacing:'0.22em', color:'var(--ink-soft)' }}>VOL.01 — REST &amp; GROW</div>
+      <div className="display" style={{ fontSize:78, lineHeight:0.92, marginTop:10, color:'var(--ink)' }}>토닥<br/>토닥.</div>
+      <div style={{ fontSize:15, lineHeight:1.55, marginTop:14, color:'var(--ink-soft)', maxWidth:240 }}>
+        오늘 가장 작은 일을 해내고,<br/>토닥이의 등을 토닥여 주세요.
+      </div>
+      <div style={{ flex:1, display:'flex', alignItems:'center', justifyContent:'center', marginTop:6, marginBottom:6 }}>
+        <Todak size={210} mood="idle" />
+      </div>
+      <button onClick={onIn} style={{ background:'var(--tomato)', color:'var(--cream)', padding:'18px 0', borderRadius:14, border:'2px solid var(--ink)', boxShadow:'4px 4px 0 var(--ink)' }}>
+        <span className="display" style={{ fontSize:22 }}>시작하기 →</span>
+      </button>
+      <div style={{ display:'flex', gap:8, justifyContent:'center', marginTop:14 }}>
+        <button onClick={onIn} className="mono" style={{ fontSize:11, color:'var(--ink)', textDecoration:'underline', textUnderlineOffset:3 }}>카카오로 계속</button>
+        <span className="mono" style={{ fontSize:11, color:'var(--ink-soft)' }}>·</span>
+        <button onClick={onIn} className="mono" style={{ fontSize:11, color:'var(--ink)', textDecoration:'underline', textUnderlineOffset:3 }}>둘러보기</button>
+      </div>
+    </div>
+  );
+}
+
+// ─── ONBOARDING (mood + name) ────────────────────────────────
+function OnboardScreen({ onDone }) {
+  const [step, setStep] = useState(0);
+  const [mood, setMood] = useState(null);
+  const [name, setName] = useState('토닥이');
+  return (
+    <div style={{ height:'100%', padding:'30px 24px 30px', display:'flex', flexDirection:'column', animation:'todak-fade 0.5s' }}>
+      <div className="mono" style={{ fontSize:10, letterSpacing:'0.2em', color:'var(--ink-soft)' }}>STEP {step+1} / 2</div>
+      <div style={{ height:4, background:'rgba(28,26,23,0.12)', borderRadius:2, marginTop:8, overflow:'hidden' }}>
+        <div style={{ width: step===0?'50%':'100%', height:'100%', background:'var(--tomato)', transition:'width .3s' }} />
+      </div>
+
+      {step===0 && (
+        <div style={{ flex:1, display:'flex', flexDirection:'column', marginTop:24, animation:'todak-slide 0.4s' }}>
+          <div className="display" style={{ fontSize:32, lineHeight:1.05 }}>요즘<br/>나는 어떤가요?</div>
+          <div style={{ fontSize:13, color:'var(--ink-soft)', marginTop:8 }}>미션 난이도를 자동으로 맞춰드려요.</div>
+          <div style={{ display:'flex', flexDirection:'column', gap:10, marginTop:20 }}>
+            {[
+              { id:'rest',  big:'쉬고 있어요', sub:'아주 작은 루틴부터 가볍게' },
+              { id:'mid',   big:'그럭저럭이요', sub:'습관 만들기에 도전' },
+              { id:'go',    big:'에너지 넘쳐요', sub:'시즌 도전 포함' },
+            ].map(o => (
+              <button key={o.id} onClick={()=>setMood(o.id)}
+                style={{
+                  textAlign:'left', padding:'14px 16px', borderRadius:12,
+                  background: mood===o.id ? 'var(--mustard)' : 'var(--paper)',
+                  border:'2px solid var(--ink)',
+                  boxShadow: mood===o.id ? '3px 3px 0 var(--ink)' : 'none',
+                  transform: mood===o.id ? 'translate(-1px,-1px)' : 'none',
+                  transition:'all .15s'
+                }}>
+                <div className="display" style={{ fontSize:20 }}>{o.big}</div>
+                <div style={{ fontSize:12, color:'var(--ink-soft)', marginTop:2 }}>{o.sub}</div>
+              </button>
+            ))}
+          </div>
+          <button onClick={()=>mood && setStep(1)} disabled={!mood}
+            style={{ marginTop:'auto', padding:'16px', borderRadius:12, background: mood?'var(--ink)':'rgba(28,26,23,0.25)', color:'var(--cream)', opacity: mood?1:0.6 }}>
+            <span className="display" style={{ fontSize:18 }}>다음 →</span>
+          </button>
+        </div>
+      )}
+
+      {step===1 && (
+        <div style={{ flex:1, display:'flex', flexDirection:'column', marginTop:18, animation:'todak-slide 0.4s' }}>
+          <div className="display" style={{ fontSize:32, lineHeight:1.05 }}>친구를<br/>맞이해요.</div>
+          <div style={{ fontSize:13, color:'var(--ink-soft)', marginTop:8 }}>이름을 지어 주세요. 별조각을 모아 함께 자라요.</div>
+          <div style={{ flex:1, display:'flex', alignItems:'center', justifyContent:'center' }}>
+            <Todak size={170} mood="bounce" />
+          </div>
+          <div style={{ position:'relative' }}>
+            <div className="mono" style={{ fontSize:10, letterSpacing:'0.2em', color:'var(--ink-soft)' }}>NAME</div>
+            <input value={name} onChange={e=>setName(e.target.value)} maxLength={8}
+              style={{ width:'100%', marginTop:4, padding:'14px 14px', borderRadius:12, border:'2px solid var(--ink)', background:'var(--cream)', fontSize:18, fontFamily:'Black Han Sans, sans-serif', outline:'none', color:'var(--ink)' }} />
+          </div>
+          <button onClick={()=>onDone({ name, mood })}
+            style={{ marginTop:14, padding:'16px', borderRadius:12, background:'var(--tomato)', color:'var(--cream)', border:'2px solid var(--ink)', boxShadow:'4px 4px 0 var(--ink)' }}>
+            <span className="display" style={{ fontSize:20 }}>토닥이와 시작하기</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── HOME ────────────────────────────────
+function HomeScreen({ state, openQuest, tap }) {
+  const today = QUESTS.daily.slice(0,3);
+  const completed = state.completed.length;
+  return (
+    <div style={{ height:'100%', display:'flex', flexDirection:'column', paddingBottom:90 }}>
+      <Mast left="MON · 5월 12일" big="오늘도 잘 왔어요." right={`별조각\n${state.shards}`} />
+      <div style={{ flex:1, overflowY:'auto', padding:'18px 22px 30px' }}>
+        {/* Character card */}
+        <div style={{ background:'var(--paper)', border:'2px solid var(--ink)', borderRadius:18, padding:'16px 18px 8px', position:'relative', overflow:'hidden' }}>
+          <div style={{ display:'flex', alignItems:'flex-start', justifyContent:'space-between' }}>
+            <div>
+              <div className="display" style={{ fontSize:22, lineHeight:1 }}>{state.name}</div>
+              <div className="mono" style={{ fontSize:10, color:'var(--ink-soft)', marginTop:4, letterSpacing:'0.15em' }}>LV.{state.lv} · 연속 {state.streak}일</div>
+              <div style={{ display:'flex', alignItems:'center', gap:4, marginTop:10 }}>
+                <Shard size={14}/>
+                <span className="display" style={{ fontSize:18 }}>{state.shards}</span>
+                <span className="mono" style={{ fontSize:11, color:'var(--ink-soft)', marginLeft:6 }}>별조각</span>
+              </div>
+              {/* EXP bar */}
+              <div style={{ marginTop:10, width:140 }}>
+                <div style={{ height:6, background:'rgba(28,26,23,0.12)', borderRadius:3, overflow:'hidden', border:'1px solid var(--ink)' }}>
+                  <div style={{ width:`${state.exp}%`, height:'100%', background:'var(--tomato)' }} />
+                </div>
+                <div className="mono" style={{ fontSize:9, color:'var(--ink-soft)', marginTop:3, letterSpacing:'0.12em' }}>EXP {state.exp}/100</div>
+              </div>
+            </div>
+            <div onClick={tap} style={{ position:'relative' }}>
+              <Todak size={150} mood={state.mascotMood} equipped={state.equipped} />
+              {state.tapHint && (
+                <span className="mono" style={{ position:'absolute', top:-4, right:-8, fontSize:9, padding:'2px 6px', background:'var(--ink)', color:'var(--cream)', borderRadius:4 }}>토닥!</span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Today's missions */}
+        <div style={{ marginTop:22, display:'flex', alignItems:'baseline', justifyContent:'space-between' }}>
+          <div className="display" style={{ fontSize:22 }}>오늘의 미션 <span style={{ color:'var(--tomato)' }}>3</span></div>
+          <span className="mono" style={{ fontSize:10, color:'var(--ink-soft)', letterSpacing:'0.15em' }}>{completed}/3 완료</span>
+        </div>
+
+        <div style={{ marginTop:12, display:'flex', flexDirection:'column', gap:10 }}>
+          {today.map((q,i) => {
+            const done = state.completed.includes(q.id);
+            return (
+              <button key={q.id} onClick={()=>!done && openQuest(q,'daily')}
+                style={{
+                  textAlign:'left', display:'flex', alignItems:'center', gap:12,
+                  padding:'14px 14px', background: done?'var(--paper)':'var(--cream)',
+                  border:'2px solid var(--ink)', borderRadius:14,
+                  boxShadow: done?'none':'3px 3px 0 var(--ink)', opacity: done?0.55:1, position:'relative',
+                }}>
+                <div style={{ width:46, height:46, borderRadius:10, background: done?'rgba(28,26,23,0.08)':'var(--mustard)', border:'2px solid var(--ink)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:22 }}>
+                  {q.emoji}
+                </div>
+                <div style={{ flex:1 }}>
+                  <div className="display" style={{ fontSize:16, textDecoration: done?'line-through':'none' }}>{q.title}</div>
+                  <div className="mono" style={{ fontSize:10, color:'var(--ink-soft)', marginTop:2, letterSpacing:'0.08em' }}>{q.diff} · 사진 인증</div>
+                </div>
+                <div style={{ display:'flex', alignItems:'center', gap:3 }}>
+                  <Shard size={12}/><span className="display" style={{ fontSize:14 }}>{q.reward}</span>
+                </div>
+                {done && <span className="mono" style={{ position:'absolute', top:8, right:8, fontSize:9, background:'var(--moss)', color:'var(--cream)', padding:'2px 6px', borderRadius:3 }}>완료</span>}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Season teaser */}
+        <div style={{ marginTop:22, background:'var(--ink)', color:'var(--cream)', borderRadius:16, padding:'16px 18px', border:'2px solid var(--ink)', position:'relative', overflow:'hidden' }}>
+          <div className="mono" style={{ fontSize:10, letterSpacing:'0.22em', color:'var(--mustard)' }}>STORY SEASON 01</div>
+          <div className="display" style={{ fontSize:22, marginTop:4, lineHeight:1.1 }}>운동 시즌이<br/>열렸어요.</div>
+          <div style={{ fontSize:12, color:'rgba(251,243,223,0.7)', marginTop:6 }}>7일 연속 도전. 시즌 한정 망토 보상.</div>
+          <div style={{ position:'absolute', right:14, top:14, fontSize:38 }}>🏃</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── QUEST LIST ────────────────────────────────
+function QuestScreen({ state, openQuest }) {
+  const [type, setType] = useState('daily');
+  const types = [
+    { id:'daily',   label:'일일',   sub:'매일 리셋' },
+    { id:'general', label:'일반',   sub:'주간 리셋' },
+    { id:'season',  label:'시즌',   sub:'운동 시즌' },
+  ];
+  const list = QUESTS[type];
+  return (
+    <div style={{ height:'100%', display:'flex', flexDirection:'column', paddingBottom:90 }}>
+      <Mast left="QUESTS" big="퀘스트" right={`별조각\n${state.shards}`} />
+      <div style={{ padding:'14px 18px 0', display:'flex', gap:6 }}>
+        {types.map(t => (
+          <button key={t.id} onClick={()=>setType(t.id)}
+            style={{
+              flex:1, padding:'10px 8px', borderRadius:10,
+              background: type===t.id ? 'var(--ink)' : 'transparent',
+              color: type===t.id ? 'var(--cream)' : 'var(--ink)',
+              border:'2px solid var(--ink)',
+              textAlign:'center'
+            }}>
+            <div className="display" style={{ fontSize:14 }}>{t.label}</div>
+            <div className="mono" style={{ fontSize:9, opacity:0.7, marginTop:1, letterSpacing:'0.1em' }}>{t.sub}</div>
+          </button>
+        ))}
+      </div>
+
+      <div style={{ flex:1, overflowY:'auto', padding:'14px 18px 30px' }}>
+        {type==='season' && (
+          <div style={{ background:'var(--mustard)', border:'2px solid var(--ink)', borderRadius:12, padding:'10px 14px', marginBottom:12 }}>
+            <div className="mono" style={{ fontSize:9, letterSpacing:'0.2em' }}>SEASON 01</div>
+            <div className="display" style={{ fontSize:16, marginTop:2 }}>운동 시즌 · D{Math.min(state.seasonDay,7)}/7</div>
+            <div style={{ marginTop:6, height:6, background:'rgba(28,26,23,0.18)', borderRadius:3, overflow:'hidden', border:'1px solid var(--ink)' }}>
+              <div style={{ width:`${(state.seasonDay/7)*100}%`, height:'100%', background:'var(--tomato)' }} />
+            </div>
+          </div>
+        )}
+        <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
+          {list.map(q => {
+            const done = state.completed.includes(q.id);
+            return (
+              <button key={q.id} onClick={()=>!done && openQuest(q,type)}
+                style={{ textAlign:'left', padding:'14px', display:'flex', gap:12, alignItems:'center', background: done?'var(--paper)':'var(--cream)', border:'2px solid var(--ink)', borderRadius:14, boxShadow: done?'none':'3px 3px 0 var(--ink)', opacity: done?0.55:1, position:'relative' }}>
+                <div style={{ width:50, height:50, borderRadius:10, background:'var(--mustard)', border:'2px solid var(--ink)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:24 }}>{q.emoji}</div>
+                <div style={{ flex:1 }}>
+                  <div className="display" style={{ fontSize:16 }}>{q.title}</div>
+                  <div className="mono" style={{ fontSize:10, color:'var(--ink-soft)', marginTop:2 }}>{q.diff} · {q.sub}</div>
+                </div>
+                <div style={{ display:'flex', alignItems:'center', gap:3, padding:'4px 8px', background:'var(--paper)', border:'2px solid var(--ink)', borderRadius:8 }}>
+                  <Shard size={12}/><span className="display" style={{ fontSize:14 }}>{q.reward}</span>
+                </div>
+                {done && <span className="mono" style={{ position:'absolute', top:6, right:6, fontSize:9, background:'var(--moss)', color:'var(--cream)', padding:'2px 6px', borderRadius:3 }}>완료</span>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── SHOP ────────────────────────────────
+function ShopScreen({ state, buy, equip }) {
+  const [cat, setCat] = useState('hat');
+  const cats = [
+    { id:'hat', label:'모자' }, { id:'face', label:'얼굴' }, { id:'neck', label:'목/망토' }, { id:'room', label:'방' }
+  ];
+  const list = SHOP.filter(i => i.slot === cat);
+  return (
+    <div style={{ height:'100%', display:'flex', flexDirection:'column', paddingBottom:90 }}>
+      <Mast left="STAR FRAGMENT SHOP" big="상점" right={`별조각\n${state.shards}`} />
+      {/* Preview */}
+      <div style={{ display:'flex', alignItems:'center', gap:14, padding:'14px 22px', borderBottom:'1.5px dashed var(--ink)' }}>
+        <div style={{ width:90, height:90, borderRadius:14, background:'var(--paper)', border:'2px solid var(--ink)', display:'flex', alignItems:'center', justifyContent:'center' }}>
+          <Todak size={84} equipped={state.equipped} />
+        </div>
+        <div>
+          <div className="mono" style={{ fontSize:9, letterSpacing:'0.2em', color:'var(--ink-soft)' }}>PREVIEW</div>
+          <div className="display" style={{ fontSize:18, marginTop:2 }}>{state.name}</div>
+          <div className="mono" style={{ fontSize:10, color:'var(--ink-soft)', marginTop:4 }}>탭하면 즉시 장착돼요.</div>
+        </div>
+      </div>
+      {/* Cats */}
+      <div style={{ display:'flex', gap:6, padding:'12px 18px 6px' }}>
+        {cats.map(c => (
+          <button key={c.id} onClick={()=>setCat(c.id)}
+            style={{ padding:'6px 12px', borderRadius:20, border:'2px solid var(--ink)', background: cat===c.id?'var(--tomato)':'transparent', color: cat===c.id?'var(--cream)':'var(--ink)' }}>
+            <span className="display" style={{ fontSize:13 }}>{c.label}</span>
+          </button>
+        ))}
+      </div>
+      {/* Grid */}
+      <div style={{ flex:1, overflowY:'auto', padding:'10px 18px 20px', display:'grid', gridTemplateColumns:'1fr 1fr', gap:10 }}>
+        {list.map(item => {
+          const owned = state.owned.includes(item.id);
+          const isEquipped = state.equipped[item.slot] === item.kind;
+          const canBuy = state.shards >= item.price;
+          return (
+            <div key={item.id} style={{ padding:'12px', borderRadius:12, background:'var(--cream)', border:'2px solid var(--ink)', position:'relative' }}>
+              {item.season && (
+                <div className="mono" style={{ position:'absolute', top:-1, right:-1, padding:'2px 6px', fontSize:8, background:'var(--tomato)', color:'var(--cream)', border:'2px solid var(--ink)', borderRadius:6 }}>SEASON</div>
+              )}
+              <div style={{ width:'100%', aspectRatio:'1/1', background:'var(--paper)', borderRadius:8, border:'2px dashed var(--ink)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:36 }}>
+                {item.emoji}
+              </div>
+              <div className="display" style={{ fontSize:14, marginTop:8 }}>{item.name}</div>
+              <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginTop:6 }}>
+                <div style={{ display:'flex', alignItems:'center', gap:2 }}>
+                  <Shard size={11}/><span className="display" style={{ fontSize:13 }}>{item.price}</span>
+                </div>
+                {owned ? (
+                  <button onClick={()=>equip(item)}
+                    style={{ padding:'4px 10px', borderRadius:6, background: isEquipped?'var(--moss)':'var(--ink)', color:'var(--cream)' }}>
+                    <span className="mono" style={{ fontSize:10, fontWeight:700 }}>{isEquipped?'장착중':'장착'}</span>
+                  </button>
+                ) : (
+                  <button onClick={()=>canBuy && buy(item)}
+                    style={{ padding:'4px 10px', borderRadius:6, background: canBuy?'var(--tomato)':'rgba(28,26,23,0.15)', color: canBuy?'var(--cream)':'var(--ink-soft)' }}>
+                    <span className="mono" style={{ fontSize:10, fontWeight:700 }}>{canBuy?'구매':'부족'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ─── SKY / ACHIEVEMENTS ────────────────────────────────
+function SkyScreen({ state }) {
+  return (
+    <div style={{ height:'100%', display:'flex', flexDirection:'column', paddingBottom:90 }}>
+      <Mast left="ACHIEVEMENTS" big="별자리" right={`달성 ${ACHIEVEMENTS.filter(a=>a.done).length}/${ACHIEVEMENTS.length}`} />
+      <div style={{ flex:1, overflowY:'auto', padding:'18px 22px 30px' }}>
+        <div style={{ background:'var(--ink)', color:'var(--cream)', padding:'16px 18px', borderRadius:14, marginBottom:16, position:'relative', overflow:'hidden', minHeight:120 }}>
+          {/* tiny stars */}
+          {Array.from({length:14}).map((_,i)=>{
+            const cx = (i*53)%280, cy = (i*37)%96;
+            return <span key={i} style={{ position:'absolute', left:cx+12, top:cy+12, width:2, height:2, background:'var(--mustard)', borderRadius:'50%', opacity: 0.4 + (i%5)*0.12 }} />
+          })}
+          <div className="mono" style={{ fontSize:10, letterSpacing:'0.22em', color:'var(--mustard)' }}>YOUR CONSTELLATION</div>
+          <div className="display" style={{ fontSize:26, marginTop:4 }}>토닥 별자리</div>
+          <div style={{ fontSize:12, color:'rgba(251,243,223,0.65)', marginTop:4 }}>업적을 달성할수록 점이 이어져요.</div>
+        </div>
+
+        {['누적','도전','탐험'].map(group => (
+          <div key={group} style={{ marginBottom:18 }}>
+            <div className="mono" style={{ fontSize:10, letterSpacing:'0.2em', color:'var(--ink-soft)', marginBottom:6 }}>{group.toUpperCase()}</div>
+            <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:8 }}>
+              {ACHIEVEMENTS.filter(a=>a.type===group).map(a => (
+                <div key={a.id} style={{ padding:'10px 12px', border:'2px solid var(--ink)', borderRadius:12, background: a.done?'var(--mustard)':'var(--cream)', opacity: a.done?1:0.7 }}>
+                  <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between' }}>
+                    <span style={{ fontSize:22 }}>{a.done?'✦':'✧'}</span>
+                    <span className="mono" style={{ fontSize:9, color:'var(--ink-soft)' }}>+{a.reward}</span>
+                  </div>
+                  <div className="display" style={{ fontSize:14, marginTop:6 }}>{a.name}</div>
+                  <div className="mono" style={{ fontSize:9, color:'var(--ink-soft)', marginTop:2 }}>{a.desc}</div>
+                  {a.prog && (
+                    <div style={{ marginTop:6, height:4, background:'rgba(28,26,23,0.15)', borderRadius:2, overflow:'hidden' }}>
+                      <div style={{ width:`${(a.prog[0]/a.prog[1])*100}%`, height:'100%', background:'var(--tomato)' }} />
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── ME ────────────────────────────────
+function MeScreen({ state, unequipAll }) {
+  return (
+    <div style={{ height:'100%', display:'flex', flexDirection:'column', paddingBottom:90 }}>
+      <Mast left="PROFILE" big="마이" right={`별조각\n${state.shards}`} />
+      <div style={{ flex:1, overflowY:'auto', padding:'20px 22px 30px' }}>
+        <div style={{ display:'flex', alignItems:'center', gap:14 }}>
+          <div style={{ width:110, height:110, borderRadius:18, background:'var(--paper)', border:'2px solid var(--ink)', display:'flex', alignItems:'center', justifyContent:'center' }}>
+            <Todak size={96} equipped={state.equipped} />
+          </div>
+          <div>
+            <div className="mono" style={{ fontSize:10, letterSpacing:'0.18em', color:'var(--ink-soft)' }}>{state.title}</div>
+            <div className="display" style={{ fontSize:24 }}>{state.name}</div>
+            <div className="mono" style={{ fontSize:11, color:'var(--ink-soft)', marginTop:4 }}>가입 5월 5일 · LV.{state.lv}</div>
+          </div>
+        </div>
+
+        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr 1fr', gap:8, marginTop:18 }}>
+          {[
+            { big:state.streak,   sm:'연속 출석' },
+            { big:state.totalDone, sm:'누적 미션' },
+            { big:state.shards,   sm:'별조각' },
+          ].map((s,i)=>(
+            <div key={i} style={{ background:'var(--cream)', border:'2px solid var(--ink)', borderRadius:12, padding:'12px 8px', textAlign:'center' }}>
+              <div className="display" style={{ fontSize:24, color:'var(--tomato)' }}>{s.big}</div>
+              <div className="mono" style={{ fontSize:10, color:'var(--ink-soft)', marginTop:2 }}>{s.sm}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Weekly heatmap */}
+        <div style={{ marginTop:20 }}>
+          <div className="display" style={{ fontSize:18 }}>이번 주</div>
+          <div style={{ display:'flex', gap:6, marginTop:8 }}>
+            {['월','화','수','목','금','토','일'].map((d,i)=>{
+              const val = [3,2,3,1,2,0,0][i];
+              const c = val===0?'rgba(28,26,23,0.08)': val===1?'#f5cd72': val===2?'#e89846':'#e34a2f';
+              return (
+                <div key={d} style={{ flex:1, textAlign:'center' }}>
+                  <div style={{ height:54, background:c, border:'2px solid var(--ink)', borderRadius:8, display:'flex', alignItems:'flex-end', justifyContent:'center', padding:4 }}>
+                    <span className="display" style={{ fontSize:12, color:'var(--ink)' }}>{val||''}</span>
+                  </div>
+                  <div className="mono" style={{ fontSize:10, marginTop:4, color:'var(--ink-soft)' }}>{d}</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div style={{ marginTop:22, display:'flex', flexDirection:'column', gap:8 }}>
+          {['알림 설정','미션 트랙 변경','데이터 백업','문의하기','로그아웃'].map(s => (
+            <button key={s} style={{ textAlign:'left', padding:'14px 16px', background:'var(--cream)', border:'2px solid var(--ink)', borderRadius:12, display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+              <span className="display" style={{ fontSize:14 }}>{s}</span>
+              <span style={{ color:'var(--ink-soft)' }}>›</span>
+            </button>
+          ))}
+          <button onClick={unequipAll} className="mono" style={{ fontSize:11, color:'var(--ink-soft)', padding:'8px', textDecoration:'underline', textUnderlineOffset:3 }}>코디 모두 해제</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── MISSION FLOW (modal) ────────────────────────────────
+function MissionFlow({ quest, qtype, forced, onClose, onComplete }) {
+  // steps: intro -> capture -> scanning -> result(pass/fail/review) -> reward
+  const [step, setStep] = useState('intro');
+  const [hasPhoto, setHasPhoto] = useState(false);
+  const [retry, setRetry] = useState(false);
+
+  const realResult = forced && forced !== 'auto' ? forced : (quest.forced || 'pass');
+
+  useEffect(() => {
+    if (step === 'scanning') {
+      const t = setTimeout(() => setStep('result'), 2200);
+      return () => clearTimeout(t);
+    }
+  }, [step]);
+
+  function takePhoto() { setHasPhoto(true); }
+  function submit() { setStep('scanning'); }
+  function doRetry() { setRetry(true); setHasPhoto(false); setStep('capture'); }
+  function finish() {
+    if (realResult === 'pass') onComplete(quest, qtype);
+    onClose();
+  }
+
+  return (
+    <div style={{ position:'absolute', inset:0, zIndex:100, background:'rgba(28,26,23,0.5)', display:'flex', alignItems:'flex-end', animation:'todak-fade 0.25s' }}>
+      <div style={{ width:'100%', background:'var(--cream)', borderRadius:'24px 24px 0 0', border:'2px solid var(--ink)', borderBottom:'none', overflow:'hidden', maxHeight:'92%', display:'flex', flexDirection:'column', animation:'todak-slide 0.3s' }}>
+        {/* drag handle */}
+        <div style={{ display:'flex', justifyContent:'center', padding:'8px' }}>
+          <div style={{ width:48, height:5, borderRadius:3, background:'var(--ink)', opacity:0.35 }} />
+        </div>
+        {/* header */}
+        <div style={{ padding:'0 22px 12px', display:'flex', justifyContent:'space-between', alignItems:'flex-start' }}>
+          <div>
+            <div className="mono" style={{ fontSize:10, letterSpacing:'0.2em', color:'var(--ink-soft)' }}>
+              {qtype==='daily'?'DAILY':qtype==='general'?'GENERAL':'SEASON'} · {quest.diff}
+            </div>
+            <div className="display" style={{ fontSize:22, marginTop:2 }}>{quest.title}</div>
+          </div>
+          <button onClick={onClose} style={{ fontSize:20, padding:'4px 8px' }}>✕</button>
+        </div>
+
+        <div style={{ flex:1, overflowY:'auto', padding:'8px 22px 24px' }}>
+          {step === 'intro' && (
+            <div style={{ animation:'todak-fade 0.3s' }}>
+              <div style={{ width:'100%', aspectRatio:'4/3', background:'var(--paper)', border:'2px solid var(--ink)', borderRadius:14, display:'flex', alignItems:'center', justifyContent:'center', fontSize:80 }}>
+                {quest.emoji}
+              </div>
+              <div style={{ marginTop:14, display:'flex', alignItems:'center', gap:6 }}>
+                <Shard size={14}/><span className="display" style={{ fontSize:18 }}>+{quest.reward}</span>
+                <span className="mono" style={{ fontSize:11, color:'var(--ink-soft)', marginLeft:6 }}>완료 시 별조각</span>
+              </div>
+              <div style={{ marginTop:14, padding:'14px', background:'var(--paper)', border:'1.5px dashed var(--ink)', borderRadius:12 }}>
+                <div className="mono" style={{ fontSize:10, letterSpacing:'0.2em', color:'var(--ink-soft)' }}>AI 판독 기준</div>
+                <div style={{ fontSize:13, marginTop:6, lineHeight:1.55 }}>
+                  · 미션 상황({quest.sub})이 사진에 보이도록<br/>
+                  · 흐림·과노출 사진은 재촬영 안내<br/>
+                  · 실패해도 재시도 1회 기회
+                </div>
+              </div>
+              <button onClick={()=>setStep('capture')} style={{ width:'100%', marginTop:18, padding:'16px', background:'var(--tomato)', color:'var(--cream)', borderRadius:12, border:'2px solid var(--ink)', boxShadow:'4px 4px 0 var(--ink)' }}>
+                <span className="display" style={{ fontSize:18 }}>📷 사진 찍기</span>
+              </button>
+            </div>
+          )}
+
+          {step === 'capture' && (
+            <div style={{ animation:'todak-fade 0.3s' }}>
+              <div style={{ width:'100%', aspectRatio:'4/5', background: hasPhoto?'linear-gradient(135deg, #d9a527 0%, #e34a2f 100%)':'var(--ink)', border:'2px solid var(--ink)', borderRadius:14, position:'relative', overflow:'hidden', display:'flex', alignItems:'center', justifyContent:'center' }}>
+                {!hasPhoto && (<>
+                  {/* fake camera reticle */}
+                  {['tl','tr','bl','br'].map(p => {
+                    const pos = { tl:{top:14,left:14}, tr:{top:14,right:14}, bl:{bottom:14,left:14}, br:{bottom:14,right:14} }[p];
+                    const bd = { tl:{borderTop:'2px solid var(--mustard)', borderLeft:'2px solid var(--mustard)'},
+                                 tr:{borderTop:'2px solid var(--mustard)', borderRight:'2px solid var(--mustard)'},
+                                 bl:{borderBottom:'2px solid var(--mustard)', borderLeft:'2px solid var(--mustard)'},
+                                 br:{borderBottom:'2px solid var(--mustard)', borderRight:'2px solid var(--mustard)'} }[p];
+                    return <span key={p} style={{ position:'absolute', width:22, height:22, ...pos, ...bd }} />
+                  })}
+                  <div style={{ textAlign:'center', color:'var(--mustard)' }}>
+                    <div style={{ fontSize:56, marginBottom:8 }}>{quest.emoji}</div>
+                    <div className="mono" style={{ fontSize:11, letterSpacing:'0.2em' }}>{quest.sub}</div>
+                  </div>
+                </>)}
+                {hasPhoto && (
+                  <div style={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center', fontSize:96 }}>{quest.emoji}</div>
+                )}
+              </div>
+
+              {!hasPhoto ? (
+                <button onClick={takePhoto} style={{ width:'100%', marginTop:18, padding:'16px', background:'var(--ink)', color:'var(--cream)', borderRadius:12 }}>
+                  <span className="display" style={{ fontSize:18 }}>● 셔터 누르기</span>
+                </button>
+              ) : (
+                <div style={{ display:'flex', gap:8, marginTop:18 }}>
+                  <button onClick={()=>setHasPhoto(false)} style={{ flex:1, padding:'14px', background:'transparent', border:'2px solid var(--ink)', borderRadius:12 }}>
+                    <span className="display" style={{ fontSize:15 }}>다시 찍기</span>
+                  </button>
+                  <button onClick={submit} style={{ flex:2, padding:'14px', background:'var(--tomato)', color:'var(--cream)', borderRadius:12, border:'2px solid var(--ink)', boxShadow:'3px 3px 0 var(--ink)' }}>
+                    <span className="display" style={{ fontSize:16 }}>제출 → AI 판독</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {step === 'scanning' && (
+            <div style={{ animation:'todak-fade 0.3s', padding:'30px 0' }}>
+              <div style={{ width:'100%', aspectRatio:'4/3', background:'var(--ink)', borderRadius:14, position:'relative', overflow:'hidden', display:'flex', alignItems:'center', justifyContent:'center' }}>
+                <div style={{ position:'absolute', inset:0, display:'flex', alignItems:'center', justifyContent:'center', fontSize:80, opacity:0.6 }}>{quest.emoji}</div>
+                {/* scan line */}
+                <div style={{ position:'absolute', left:0, right:0, height:3, background:'var(--mustard)', boxShadow:'0 0 12px var(--mustard)', animation:'todak-scan 1.4s linear infinite' }} />
+                <div style={{ position:'absolute', bottom:14, left:0, right:0, textAlign:'center' }}>
+                  <span className="mono" style={{ fontSize:11, letterSpacing:'0.2em', color:'var(--mustard)' }}>● ANALYZING</span>
+                </div>
+              </div>
+              <div style={{ marginTop:18, textAlign:'center' }}>
+                <div className="display" style={{ fontSize:20 }}>AI가 사진을 보고 있어요…</div>
+                <div className="mono" style={{ fontSize:11, color:'var(--ink-soft)', marginTop:4 }}>1초 정도 걸려요</div>
+              </div>
+            </div>
+          )}
+
+          {step === 'result' && realResult === 'pass' && (
+            <ResultPass quest={quest} onNext={finish} />
+          )}
+          {step === 'result' && realResult === 'fail' && (
+            <ResultFail quest={quest} onRetry={!retry?doRetry:null} onClose={onClose} />
+          )}
+          {step === 'result' && realResult === 'review' && (
+            <ResultReview quest={quest} onClose={onClose} />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ResultPass({ quest, onNext }) {
+  // shard burst
+  const shards = Array.from({length:14}, (_,i)=>({
+    dx: (Math.random()*2-1)*220, dy: 180+Math.random()*120, r: (Math.random()*2-1)*720, d: i*0.04
+  }));
+  return (
+    <div style={{ animation:'todak-pop 0.4s', textAlign:'center', position:'relative', padding:'20px 0' }}>
+      {shards.map((s,i)=>(
+        <div key={i} style={{ position:'absolute', left:'50%', top:60, '--dx':s.dx+'px','--dy':s.dy+'px','--r':s.r+'deg', animation:`todak-shard 1.6s ${s.d}s ease-out forwards`, pointerEvents:'none' }}>
+          <Shard size={14} />
+        </div>
+      ))}
+      <div style={{ display:'flex', justifyContent:'center', margin:'8px 0 14px' }}>
+        <Todak size={130} mood="bounce" />
+      </div>
+      <div className="mono" style={{ fontSize:10, letterSpacing:'0.22em', color:'var(--moss)' }}>✓ MISSION CLEAR</div>
+      <div className="display" style={{ fontSize:34, marginTop:4 }}>해냈어요!</div>
+      <div style={{ fontSize:13, color:'var(--ink-soft)', marginTop:6 }}>토닥이가 등을 부풀려요.</div>
+      <div style={{ marginTop:18, padding:'14px', background:'var(--mustard)', border:'2px solid var(--ink)', borderRadius:14, display:'flex', justifyContent:'space-around' }}>
+        <div>
+          <div className="mono" style={{ fontSize:10, letterSpacing:'0.18em', color:'var(--ink-soft)' }}>STAR FRAGMENT</div>
+          <div className="display" style={{ fontSize:24, color:'var(--tomato)' }}>+{quest.reward}</div>
+        </div>
+        <div style={{ borderLeft:'1.5px dashed var(--ink)' }} />
+        <div>
+          <div className="mono" style={{ fontSize:10, letterSpacing:'0.18em', color:'var(--ink-soft)' }}>EXP</div>
+          <div className="display" style={{ fontSize:24, color:'var(--tomato)' }}>+{Math.round(quest.reward*0.6)}</div>
+        </div>
+      </div>
+      <button onClick={onNext} style={{ width:'100%', marginTop:18, padding:'16px', background:'var(--ink)', color:'var(--cream)', borderRadius:12 }}>
+        <span className="display" style={{ fontSize:18 }}>받기 →</span>
+      </button>
+    </div>
+  );
+}
+
+function ResultFail({ quest, onRetry, onClose }) {
+  return (
+    <div style={{ animation:'todak-fade 0.4s', textAlign:'center', padding:'20px 0' }}>
+      <div style={{ display:'flex', justifyContent:'center', margin:'8px 0 14px' }}>
+        <Todak size={130} mood="shake" />
+      </div>
+      <div className="mono" style={{ fontSize:10, letterSpacing:'0.22em', color:'var(--tomato)' }}>! REVIEW NEEDED</div>
+      <div className="display" style={{ fontSize:28, marginTop:4, lineHeight:1.1 }}>음… 다시<br/>한 번 찍어볼까요?</div>
+      <div style={{ marginTop:14, padding:'14px', background:'var(--paper)', border:'1.5px dashed var(--ink)', borderRadius:12, textAlign:'left' }}>
+        <div className="mono" style={{ fontSize:10, letterSpacing:'0.2em', color:'var(--ink-soft)' }}>AI 코멘트</div>
+        <div style={{ fontSize:13, marginTop:6, lineHeight:1.5 }}>
+          “{quest.sub}”의 흔적이 잘 안 보여요.<br/>각도를 조금 바꿔서 한 번 더 시도해 주세요.
+        </div>
+      </div>
+      <div style={{ marginTop:14, fontSize:12, color:'var(--ink-soft)' }}>달성감이 우선이에요. 재시도 1회가 남아 있어요.</div>
+      <div style={{ display:'flex', gap:8, marginTop:18 }}>
+        <button onClick={onClose} style={{ flex:1, padding:'14px', background:'transparent', border:'2px solid var(--ink)', borderRadius:12 }}>
+          <span className="display" style={{ fontSize:15 }}>나중에</span>
+        </button>
+        {onRetry ? (
+          <button onClick={onRetry} style={{ flex:2, padding:'14px', background:'var(--tomato)', color:'var(--cream)', borderRadius:12, border:'2px solid var(--ink)', boxShadow:'3px 3px 0 var(--ink)' }}>
+            <span className="display" style={{ fontSize:16 }}>↺ 다시 찍기</span>
+          </button>
+        ) : (
+          <button onClick={onClose} style={{ flex:2, padding:'14px', background:'var(--ink)', color:'var(--cream)', borderRadius:12 }}>
+            <span className="display" style={{ fontSize:16 }}>다음에 도전</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ResultReview({ quest, onClose }) {
+  return (
+    <div style={{ animation:'todak-fade 0.4s', textAlign:'center', padding:'20px 0' }}>
+      <div style={{ display:'flex', justifyContent:'center', margin:'8px 0 14px' }}>
+        <Todak size={130} mood="idle" />
+      </div>
+      <div className="mono" style={{ fontSize:10, letterSpacing:'0.22em', color:'var(--mustard)' }}>⌛ UNDER REVIEW</div>
+      <div className="display" style={{ fontSize:28, marginTop:4, lineHeight:1.1 }}>관리자가<br/>한 번 더 봐드릴게요.</div>
+      <div style={{ marginTop:14, padding:'14px', background:'var(--paper)', border:'1.5px dashed var(--ink)', borderRadius:12, textAlign:'left' }}>
+        <div style={{ fontSize:13, lineHeight:1.55 }}>
+          AI가 애매하다고 표시했어요. 보통 <strong>10분 이내</strong>에 결과가 와요. 별조각은 통과되면 자동 지급돼요.
+        </div>
+      </div>
+      <button onClick={onClose} style={{ width:'100%', marginTop:18, padding:'16px', background:'var(--ink)', color:'var(--cream)', borderRadius:12 }}>
+        <span className="display" style={{ fontSize:18 }}>알겠어요 →</span>
+      </button>
+    </div>
+  );
+}
+
+// ─── PROTOTYPE ROOT ────────────────────────────────
+const INIT = {
+  name: '토닥이',
+  lv: 3,
+  exp: 42,
+  streak: 4,
+  shards: 38,
+  totalDone: 11,
+  mascotMood: 'idle',
+  tapHint: false,
+  title: '루틴 새싹',
+  seasonDay: 2,
+  completed: [],
+  owned: ['blush'],
+  equipped: { face:'blush' },
+};
+
+function PrototypeApp({ startScreen='out', forcedResult='auto', themeKey='cream' }) {
+  const [phase, setPhase] = useState(startScreen);
+  const [tab, setTab] = useState('home');
+  const [state, setState] = useState(INIT);
+  const [activeQuest, setActiveQuest] = useState(null);
+  const [toast, setToast] = useState(null);
+
+  function showToast(msg) {
+    setToast(msg);
+    setTimeout(()=>setToast(null), 2400);
+  }
+
+  function openQuest(q, t) { setActiveQuest({ q, t }); }
+  function closeQuest() { setActiveQuest(null); }
+
+  function completeQuest(q, t) {
+    setState(s => {
+      const newExp = s.exp + Math.round(q.reward*0.6);
+      const lvUp = newExp >= 100;
+      return {
+        ...s,
+        shards: s.shards + q.reward,
+        completed: [...s.completed, q.id],
+        totalDone: s.totalDone + 1,
+        exp: lvUp ? newExp - 100 : newExp,
+        lv: lvUp ? s.lv+1 : s.lv,
+        seasonDay: t==='season' ? Math.min(s.seasonDay+1,7) : s.seasonDay,
+        mascotMood:'bounce',
+      };
+    });
+    showToast(`별조각 +${q.reward}`);
+    setTimeout(()=>setState(s=>({...s, mascotMood:'idle'})), 1200);
+  }
+  function buy(item) {
+    setState(s => ({
+      ...s,
+      shards: s.shards - item.price,
+      owned: [...s.owned, item.id],
+      equipped: { ...s.equipped, [item.slot]: item.kind },
+    }));
+    showToast(`${item.name} 구매 & 장착!`);
+  }
+  function equip(item) {
+    setState(s => {
+      const cur = s.equipped[item.slot];
+      return { ...s, equipped: { ...s.equipped, [item.slot]: cur===item.kind ? null : item.kind } };
+    });
+  }
+  function unequipAll() { setState(s => ({...s, equipped:{}})); }
+  function tap() {
+    setState(s => ({...s, mascotMood:'bounce', tapHint:true}));
+    setTimeout(()=>setState(s=>({...s, mascotMood:'idle', tapHint:false})), 900);
+  }
+
+  return (
+    <Phone width={400} height={840}>
+      {phase==='out' && <LoginScreen onIn={()=>setPhase('onb')} />}
+      {phase==='onb' && <OnboardScreen onDone={(r)=>{ setState(s=>({...s, name:r.name})); setPhase('in'); }} />}
+      {phase==='in' && (
+        <>
+          {tab==='home'  && <HomeScreen  state={state} openQuest={openQuest} tap={tap}/>}
+          {tab==='quest' && <QuestScreen state={state} openQuest={openQuest}/>}
+          {tab==='shop'  && <ShopScreen  state={state} buy={buy} equip={equip}/>}
+          {tab==='sky'   && <SkyScreen   state={state}/>}
+          {tab==='me'    && <MeScreen    state={state} unequipAll={unequipAll}/>}
+          <Tabs tab={tab} setTab={setTab}/>
+        </>
+      )}
+
+      {activeQuest && (
+        <MissionFlow quest={activeQuest.q} qtype={activeQuest.t} forced={forcedResult}
+          onClose={closeQuest} onComplete={completeQuest} />
+      )}
+
+      {toast && (
+        <div style={{ position:'absolute', top:60, left:'50%', zIndex:200, transform:'translateX(-50%)', padding:'10px 18px', background:'var(--ink)', color:'var(--cream)', borderRadius:30, animation:'todak-toast 2.4s ease-out forwards', display:'flex', alignItems:'center', gap:6 }}>
+          <Shard size={12}/>
+          <span className="display" style={{ fontSize:14 }}>{toast}</span>
+        </div>
+      )}
+    </Phone>
+  );
+}
+
+// ─── CANVAS ROOT ────────────────────────────────
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "startScreen": "out",
+  "forcedResult": "auto"
+}/*EDITMODE-END*/;
+
+function Root() {
+  const hasCanvas = typeof window.DesignCanvas !== 'undefined';
+  const [tweaks, setTweak] = window.useTweaks ? window.useTweaks(TWEAK_DEFAULTS) : [TWEAK_DEFAULTS, ()=>{}];
+
+  const Inner = (
+    <div style={{ width:'100%', height:'100%', background:'var(--paper-2)', display:'flex', alignItems:'center', justifyContent:'center', padding:18 }}>
+      <PrototypeApp
+        key={tweaks.startScreen + tweaks.forcedResult}
+        startScreen={tweaks.startScreen}
+        forcedResult={tweaks.forcedResult}
+      />
+    </div>
+  );
+
+  if (!hasCanvas) {
+    return <div style={{ width:'100vw', height:'100vh', display:'flex', alignItems:'center', justifyContent:'center' }}>{Inner}</div>;
+  }
+
+  const { DesignCanvas, DCSection, DCArtboard, DCPostIt, TweaksPanel, TweakSection, TweakRadio, TweakButton } = window;
+
+  return (
+    <>
+      <DesignCanvas>
+        <DCSection id="main" title="토닥 (Todak) · 인터랙티브 프로토타입"
+          subtitle="에디토리얼 진(zine) 무드 · 크림 페이퍼 + 토마토 레드. 사진 인증 → AI 판독 → 별조각 보상까지 진짜로 돌아갑니다.">
+          <DCArtboard id="phone" label="토닥 — iOS 401×840" width={460} height={920}>
+            {Inner}
+          </DCArtboard>
+          {window.DCPostIt && (<>
+            <DCPostIt top={20} right={30} rotate={3} width={210}>
+              <strong>오늘의 미션</strong> 카드를 눌러보세요 → 카메라 → AI 스캔 → 별조각 떨어짐까지!
+            </DCPostIt>
+            <DCPostIt top={280} right={30} rotate={-2} width={200}>
+              상점에서 모자·안경·망토 구매 → <strong>즉시 캐릭터에 장착</strong>. 캐릭터를 토닥거리면 통통.
+            </DCPostIt>
+            <DCPostIt top={540} right={30} rotate={2} width={200}>
+              일기 미션은 기본 <em>재시도 안내</em>, 책 30분 미션은 <em>검토 대기</em> 흐름을 보여줘요.
+            </DCPostIt>
+          </>)}
+        </DCSection>
+      </DesignCanvas>
+
+      {window.TweaksPanel && (
+        <TweaksPanel title="Tweaks">
+          <TweakSection title="시작 화면">
+            <TweakRadio label="시작 위치" value={tweaks.startScreen}
+              options={[
+                { value:'out', label:'로그인' },
+                { value:'onb', label:'온보딩' },
+                { value:'in',  label:'메인' },
+              ]} onChange={v => setTweak('startScreen', v)} />
+          </TweakSection>
+          <TweakSection title="AI 판독 결과">
+            <TweakRadio label="강제 결과" value={tweaks.forcedResult}
+              options={[
+                { value:'auto',   label:'자동' },
+                { value:'pass',   label:'성공' },
+                { value:'review', label:'검토' },
+                { value:'fail',   label:'실패' },
+              ]} onChange={v => setTweak('forcedResult', v)} />
+          </TweakSection>
+          <TweakSection title="액션">
+            <TweakButton label="↺ 프로토타입 리셋" onClick={()=>window.location.reload()} />
+          </TweakSection>
+          <TweakSection title="안내">
+            <div style={{ fontSize:12, lineHeight:1.6, color:'rgba(0,0,0,0.65)', padding:'4px 2px' }}>
+              · 잡지·진(zine) 인쇄 무드<br/>
+              · 5개 탭 모두 작동 · 미션 풀 플로우<br/>
+              · 일기 = 실패 / 책 30분 = 검토 (강제로 바꿀 수 있음)
+            </div>
+          </TweakSection>
+        </TweaksPanel>
+      )}
+    </>
+  );
+}
+
+function boot() {
+  if (!window.DesignCanvas || !window.TweaksPanel) return setTimeout(boot, 60);
+  ReactDOM.createRoot(document.getElementById('root')).render(<Root />);
+}
+boot();
+})();
+</script>
+</body>
+</html>

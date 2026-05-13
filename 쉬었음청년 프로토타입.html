@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>쉬었음 청년 — 인터랙티브 프로토타입</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  html, body { margin: 0; padding: 0; background: #f0eee9; font-family: 'Gowun Dodum', system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  #root { width: 100vw; height: 100vh; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.12); border-radius: 3px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script type="text/babel" src="design-canvas.jsx"></script>
+<script type="text/babel" src="android-frame.jsx"></script>
+<script type="text/babel" src="tweaks-panel.jsx"></script>
+<script type="text/babel" src="cat.jsx"></script>
+<script type="text/babel" src="app-data.jsx"></script>
+<script type="text/babel" src="screens-1.jsx"></script>
+<script type="text/babel" src="screens-2.jsx"></script>
+<script type="text/babel" src="app.jsx"></script>
+
+<script type="text/babel" data-presets="react">
+(function() {
+const { DesignCanvas, DCSection, DCArtboard, DCPostIt,
+        AndroidDevice, PrototypeApp,
+        TweaksPanel, useTweaks, TweakSection, TweakRadio, TweakButton } = window;
+
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "showFrame": true,
+  "primaryVariant": "warm",
+  "scale": 1
+}/*EDITMODE-END*/;
+
+function PhoneArtboard({ themeKey }) {
+  return (
+    <div style={{ width: '100%', height: '100%', background: '#e8e4dc', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 18 }}>
+      <AndroidDevice width={388} height={840} dark={false}>
+        <PrototypeApp themeKey={themeKey} />
+      </AndroidDevice>
+    </div>
+  );
+}
+
+function Root() {
+  const [tweaks, setTweak] = useTweaks(TWEAK_DEFAULTS);
+  return (
+    <>
+      <DesignCanvas>
+        <DCSection id="variations" title="쉬었음 청년 · 인터랙티브 프로토타입"
+          subtitle="작은 미션 → 즉각 보상 → 캐릭터 성장. 두 가지 컬러 무드 / Two color moods.">
+          <DCArtboard id="warm" label="A · 따뜻한 크림 / Warm Cream" width={440} height={900}>
+            <PhoneArtboard themeKey="warm" />
+          </DCArtboard>
+          <DCArtboard id="cool" label="B · 시원한 파스텔 / Cool Pastel" width={440} height={900}>
+            <PhoneArtboard themeKey="cool" />
+          </DCArtboard>
+          <DCPostIt top={20} right={40} rotate={3} width={200}>
+            클릭해서 미션 수행 → AI 판독 → 보상까지 실제로 돌아가요. 캐릭터 머리에 모자도 씌워보세요!
+          </DCPostIt>
+        </DCSection>
+      </DesignCanvas>
+
+      <TweaksPanel title="Tweaks">
+        <TweakSection title="Layout">
+          <TweakRadio label="기본 무드" value={tweaks.primaryVariant} options={[
+            { value: 'warm', label: '크림' },
+            { value: 'cool', label: '파스텔' },
+          ]} onChange={v => setTweak('primaryVariant', v)} />
+        </TweakSection>
+        <TweakSection title="액션">
+          <TweakButton label="↺ 프로토타입 리셋" onClick={() => window.location.reload()} />
+        </TweakSection>
+        <TweakSection title="안내">
+          <div style={{ fontSize: 12, lineHeight: 1.5, color: 'rgba(0,0,0,0.65)', padding: '4px 2px' }}>
+            • 캔버스 스크롤·줌으로 두 변형 비교<br/>
+            • 각 폰 안에서 4탭 + 미션 수행 플로우 작동<br/>
+            • 상점에서 모자/소품 구매 → 마이 탭에서 장착
+          </div>
+        </TweakSection>
+      </TweaksPanel>
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<Root />);
+})();
+</script>
+</body>
+</html>

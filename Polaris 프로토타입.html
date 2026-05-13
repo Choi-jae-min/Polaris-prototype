@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>Polaris — 인터랙티브 프로토타입</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Gowun+Dodum&family=Caveat:wght@500;700&display=swap" rel="stylesheet" />
+<style>
+  html, body { margin: 0; padding: 0; background: #e8dfc8; font-family: 'Gaegu', 'Gowun Dodum', system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  #root { width: 100vw; height: 100vh; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.18); border-radius: 3px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  /* shared animations used across screens */
+  @keyframes pop {
+    0% { transform: scale(0.85); opacity: 0; }
+    60% { transform: scale(1.06); }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  @keyframes wiggle {
+    0%, 100% { transform: rotate(0deg) translateY(0); }
+    25% { transform: rotate(-3deg) translateY(-3px); }
+    50% { transform: rotate(0deg) translateY(0); }
+    75% { transform: rotate(3deg) translateY(-3px); }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes slide-up {
+    from { transform: translateY(30px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  @keyframes shard-fall {
+    0% { transform: translateY(-30px) rotate(0deg); opacity: 0; }
+    20% { opacity: 1; }
+    100% { transform: translateY(360px) rotate(540deg); opacity: 0; }
+  }
+  @keyframes shard-spin {
+    0%   { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+  @keyframes bracket-pulse {
+    0%, 100% { opacity: 0.45; }
+    50% { opacity: 1; }
+  }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script type="text/babel" src="design-canvas.jsx"></script>
+<script type="text/babel" src="android-frame.jsx"></script>
+<script type="text/babel" src="tweaks-panel.jsx"></script>
+<script type="text/babel" src="polaris-data.jsx"></script>
+<script type="text/babel" src="polaris-animals.jsx"></script>
+<script type="text/babel" src="polaris-screens.jsx"></script>
+<script type="text/babel" src="polaris-mission.jsx"></script>
+<script type="text/babel" src="polaris-app.jsx"></script>
+
+<script type="text/babel" data-presets="react">
+(function() {
+const { DesignCanvas, DCSection, DCArtboard, DCPostIt,
+        AndroidDevice, PolarisPrototype,
+        TweaksPanel, useTweaks, TweakSection, TweakRadio, TweakButton, TweakColor } = window;
+
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "theme": "kraft",
+  "startScreen": "in",
+  "forcedResult": "auto",
+  "animal": "bear"
+}/*EDITMODE-END*/;
+
+function PhoneArtboard({ themeKey, startScreen, forcedResult, animal }) {
+  // Inject animal override by mutating initial state — use a key on remount
+  return (
+    <div style={{ width: '100%', height: '100%', background: '#dccfb4', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 18 }}>
+      <AndroidDevice width={388} height={840} dark={themeKey === 'midnight'}>
+        <PolarisPrototype
+          key={themeKey + startScreen + forcedResult + animal}
+          themeKey={themeKey}
+          startScreen={startScreen}
+          forcedResult={forcedResult === 'auto' ? null : forcedResult}
+          initialAnimal={animal}
+        />
+      </AndroidDevice>
+    </div>
+  );
+}
+
+function Root() {
+  const [tweaks, setTweak] = useTweaks(TWEAK_DEFAULTS);
+
+  // Apply animal override to initial state via a global hook (simple)
+  React.useEffect(() => {
+    window.__POLARIS_ANIMAL_DEFAULT = tweaks.animal;
+  }, [tweaks.animal]);
+
+  return (
+    <>
+      <DesignCanvas>
+        <DCSection id="variations" title="Polaris · 인터랙티브 프로토타입"
+          subtitle="종이·연필 손그림 아트 스타일 / Paper-and-pencil hand-drawn art. 세 가지 종이 무드 + 동물 친구 3종 + 실제 작동하는 AI 사진 인증.">
+          <DCArtboard id="kraft" label="A · 크라프트 종이 / Kraft" width={440} height={900}>
+            <PhoneArtboard themeKey="kraft" startScreen={tweaks.startScreen} forcedResult={tweaks.forcedResult} animal={tweaks.animal} />
+          </DCArtboard>
+          <DCArtboard id="linen" label="B · 리넨 종이 / Linen" width={440} height={900}>
+            <PhoneArtboard themeKey="linen" startScreen={tweaks.startScreen} forcedResult={tweaks.forcedResult} animal={tweaks.animal} />
+          </DCArtboard>
+          <DCArtboard id="midnight" label="C · 먹지 스케치 / Midnight" width={440} height={900}>
+            <PhoneArtboard themeKey="midnight" startScreen={tweaks.startScreen} forcedResult={tweaks.forcedResult} animal={tweaks.animal} />
+          </DCArtboard>
+
+          <DCPostIt top={20} right={30} rotate={4} width={210}>
+            <strong>지금 추천 미션 → 찍기</strong>를 누르면 카메라 → AI 스캔 → 별조각 떨어짐까지 흘러갑니다. 스티커 북에서 모자도 입혀보세요.
+          </DCPostIt>
+          <DCPostIt top={300} right={30} rotate={-3} width={200}>
+            오른쪽 패널에서 <strong>시작 화면</strong>을 <em>로그인 / 캐릭터 입양 / 메인</em>으로 바꿔보세요.
+          </DCPostIt>
+        </DCSection>
+      </DesignCanvas>
+
+      <TweaksPanel title="Tweaks">
+        <TweakSection title="종이 무드">
+          <TweakRadio label="기본 종이" value={tweaks.theme} options={[
+            { value: 'kraft', label: '크라프트' },
+            { value: 'linen', label: '리넨' },
+            { value: 'midnight', label: '먹지' },
+          ]} onChange={v => setTweak('theme', v)} />
+        </TweakSection>
+        <TweakSection title="시작 화면">
+          <TweakRadio label="시작 위치" value={tweaks.startScreen} options={[
+            { value: 'out', label: '로그인' },
+            { value: 'adopt', label: '입양' },
+            { value: 'in', label: '메인' },
+          ]} onChange={v => setTweak('startScreen', v)} />
+        </TweakSection>
+        <TweakSection title="기본 동물">
+          <TweakRadio label="입양 친구" value={tweaks.animal} options={[
+            { value: 'bear', label: '곰' },
+            { value: 'rabbit', label: '토끼' },
+            { value: 'fox', label: '여우' },
+          ]} onChange={v => setTweak('animal', v)} />
+        </TweakSection>
+        <TweakSection title="AI 판독 결과">
+          <TweakRadio label="강제 결과" value={tweaks.forcedResult} options={[
+            { value: 'auto', label: '자동' },
+            { value: 'success', label: '성공' },
+            { value: 'fail', label: '실패' },
+          ]} onChange={v => setTweak('forcedResult', v)} />
+        </TweakSection>
+        <TweakSection title="액션">
+          <TweakButton label="↺ 프로토타입 리셋" onClick={() => window.location.reload()} />
+        </TweakSection>
+        <TweakSection title="안내">
+          <div style={{ fontSize: 12, lineHeight: 1.55, color: 'rgba(0,0,0,0.65)', padding: '4px 2px' }}>
+            · 캔버스 스크롤·줌으로 세 종이 무드 비교<br/>
+            · 캐릭터를 토닥이면 깜빡이거나 흔들려요<br/>
+            · 일기 쓰기 미션은 기본 <em>실패</em> 흐름으로 설정됨<br/>
+            · 상점은 스티커북처럼 페이지 탭 / 미리보기 / 구매·착용 모두 작동
+          </div>
+        </TweakSection>
+      </TweaksPanel>
+    </>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<Root />);
+})();
+</script>
+</body>
+</html>

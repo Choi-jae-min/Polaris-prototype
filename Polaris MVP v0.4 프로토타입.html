@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>Polaris MVP v0.4 — 인터랙티브 프로토타입</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet" />
+<style>
+  html, body {
+    margin: 0; padding: 0;
+    background: #ecdfc4;
+    font-family: 'Gowun Dodum', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  #root { width: 100vw; height: 100vh; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.18); border-radius: 3px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  @keyframes p2-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-4px); }
+  }
+  @keyframes p2-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes p2-pop {
+    0%   { transform: scale(0.92); opacity: 0; }
+    60%  { transform: scale(1.04); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  @keyframes p2-toast {
+    0%   { opacity: 0; transform: translate(-50%, -8px); }
+    15%  { opacity: 1; transform: translate(-50%, 0); }
+    85%  { opacity: 1; transform: translate(-50%, 0); }
+    100% { opacity: 0; transform: translate(-50%, -8px); }
+  }
+  @keyframes p2-wiggle {
+    0%, 100% { transform: rotate(0deg); }
+    25% { transform: rotate(-3deg); }
+    75% { transform: rotate(3deg); }
+  }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<!-- React + Babel pinned -->
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<!-- starters -->
+<script type="text/babel" src="design-canvas.jsx"></script>
+<script type="text/babel" src="android-frame.jsx"></script>
+<script type="text/babel" src="tweaks-panel.jsx"></script>
+
+<!-- shared themes + character SVGs from prior build -->
+<script type="text/babel" src="polaris2-data.jsx"></script>
+<script type="text/babel" src="polaris2-chars.jsx"></script>
+
+<!-- v0.4 -->
+<script type="text/babel" src="v04-data.jsx"></script>
+<script type="text/babel" src="v04-ui.jsx"></script>
+<script type="text/babel" src="v04-onboarding.jsx"></script>
+<script type="text/babel" src="v04-screens-core.jsx"></script>
+<script type="text/babel" src="v04-screens-sys.jsx"></script>
+<script type="text/babel" src="v04-app.jsx"></script>
+
+<script type="text/babel" data-presets="react">
+(function() {
+const { useState, useEffect } = React;
+const { DesignCanvas, DCSection, DCArtboard, DCPostIt,
+        AndroidDevice, TweaksPanel, useTweaks,
+        TweakSection, TweakRadio, TweakSelect, TweakButton } = window;
+
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "theme": "kraft",
+  "char": "nova",
+  "startScreen": "login",
+  "status": "auto"
+}/*EDITMODE-END*/;
+
+function Stage({ themeKey, startScreen, char, status }) {
+  const theme = window.P2.THEMES[themeKey];
+  return (
+    <div style={{
+      width: '100%', height: '100%',
+      background: themeKey === 'midnight' ? '#181b27' : '#dccfb4',
+      display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
+    }}>
+      <AndroidDevice width={376} height={812} dark={themeKey === 'midnight'}>
+        <window.PolarisV04.PolarisV04Onboarding
+          key={themeKey + '_' + startScreen + '_' + char + '_' + status}
+          theme={theme}
+          startAt={startScreen}
+          initialCharId={char}
+          forcedStatus={status}
+        />
+      </AndroidDevice>
+    </div>
+  );
+}
+
+function Root() {
+  const [tweaks, setTweak] = useTweaks(TWEAK_DEFAULTS);
+
+  return (
+    <>
+      <DesignCanvas>
+        <DCSection id="main"
+          title="Polaris MVP v0.4 · 인터랙티브 프로토타입"
+          subtitle="별친구 3종 · 9문항 온보딩 설문 · 단일 미션 제안 · 2문항 완료 Q&A · 거절 사유 선택 · 3가지 상태 돌봄 · Mock 별조각 구매 · SNS 카드 공유 — PRD v0.4 기준.">
+
+          <DCArtboard id="flow" label="A · 메인 플로우 (Tweaks로 시작 화면 변경)" width={418} height={870}>
+            <Stage themeKey={tweaks.theme} startScreen={tweaks.startScreen} char={tweaks.char} status={tweaks.status} />
+          </DCArtboard>
+
+          <DCArtboard id="select" label="B · 캐릭터 선택 (3종)" width={418} height={870}>
+            <Stage themeKey={tweaks.theme} startScreen="select" char={tweaks.char} status={tweaks.status} />
+          </DCArtboard>
+
+          <DCArtboard id="survey" label="C · 온보딩 설문 9문항" width={418} height={870}>
+            <Stage themeKey={tweaks.theme} startScreen="survey" char={tweaks.char} status={tweaks.status} />
+          </DCArtboard>
+
+          <DCArtboard id="home" label="D · 홈 (3가지 상태)" width={418} height={870}>
+            <Stage themeKey={tweaks.theme} startScreen="app" char={tweaks.char} status={tweaks.status} />
+          </DCArtboard>
+
+          <DCPostIt top={20} right={28} rotate={3} width={220}>
+            <strong>온보딩 9문항</strong> 끝까지 풀면 첫 미션이 열려요. 캐릭터 말투가 모든 단계에 묻어나도록 분기.
+          </DCPostIt>
+          <DCPostIt top={290} right={28} rotate={-2} width={220}>
+            홈의 <strong>해냈어요</strong>는 미션 카드를 누른 뒤 <strong>2문항 Q&A</strong>를 거쳐야 ✦/EXP가 들어와요.
+          </DCPostIt>
+          <DCPostIt top={560} right={28} rotate={2} width={220}>
+            상점 상단 띠에서 <strong>Mock 별조각 묶음</strong>을 열어보세요. 카드 공유는 <strong>공유</strong> 타일에서.
+          </DCPostIt>
+        </DCSection>
+
+        <DCSection id="chars" title="3명의 별친구"
+          subtitle="PRD v0.4 기준 — 노바 · 무무 · 쪼리. 같은 미션도 친구마다 말투가 달라요.">
+          {window.V04.CHARS.map(c => (
+            <DCArtboard key={c.id} id={'c-' + c.id} label={`${c.name} · ${c.tagline}`} width={376} height={830}>
+              <Stage themeKey={tweaks.theme} startScreen="app" char={c.id} status="good" />
+            </DCArtboard>
+          ))}
+        </DCSection>
+
+        <DCSection id="screens" title="주요 화면 (v0.4)"
+          subtitle="개별 화면을 캡처처럼 비교해보세요. 상단 Tweaks의 캐릭터/테마를 함께 바꿔봐도 좋아요.">
+          <DCArtboard id="s-share"  label="공유 카드 (SNS)"        width={376} height={830}>
+            <Stage themeKey={tweaks.theme} startScreen="app" char={tweaks.char} status="good" />
+            <script dangerouslySetInnerHTML={{ __html: '' }} />
+          </DCArtboard>
+        </DCSection>
+      </DesignCanvas>
+
+      <TweaksPanel title="Tweaks">
+        <TweakSection title="종이 무드">
+          <TweakRadio label="테마" value={tweaks.theme}
+            options={[
+              { value: 'kraft',    label: '크라프트' },
+              { value: 'linen',    label: '리넨' },
+              { value: 'midnight', label: '먹지' },
+            ]} onChange={v => setTweak('theme', v)} />
+        </TweakSection>
+        <TweakSection title="별친구 (3종)">
+          <TweakRadio label="활성 캐릭터" value={tweaks.char}
+            options={[
+              { value: 'nova',  label: '노바' },
+              { value: 'mumu',  label: '무무' },
+              { value: 'jjori', label: '쪼리' },
+            ]} onChange={v => setTweak('char', v)} />
+        </TweakSection>
+        <TweakSection title="시작 화면 (A 보드)">
+          <TweakSelect label="시작 화면" value={tweaks.startScreen}
+            options={[
+              { value: 'login',  label: '로그인' },
+              { value: 'select', label: '캐릭터 선택' },
+              { value: 'name',   label: '이름 짓기' },
+              { value: 'survey', label: '온보딩 설문' },
+              { value: 'app',    label: '홈 (앱 본체)' },
+            ]} onChange={v => setTweak('startScreen', v)} />
+        </TweakSection>
+        <TweakSection title="캐릭터 상태">
+          <TweakRadio label="강제 상태" value={tweaks.status}
+            options={[
+              { value: 'good',   label: '좋음' },
+              { value: 'normal', label: '보통' },
+              { value: 'bad',    label: '나쁨' },
+              { value: 'auto',   label: '자동' },
+            ]} onChange={v => setTweak('status', v)} />
+        </TweakSection>
+        <TweakSection title="액션">
+          <TweakButton label="↺ 프로토타입 리셋" onClick={() => window.location.reload()} />
+        </TweakSection>
+        <TweakSection title="가이드">
+          <div style={{ fontSize: 12, lineHeight: 1.55, color: 'rgba(0,0,0,0.65)', padding: '4px 2px' }}>
+            · <strong>로그인 → 선택 → 이름 → 9문항 설문</strong> 거쳐야 첫 미션 도착<br/>
+            · 미션 완료는 <strong>Q1 → Q2 → 캐릭터 반응 → ✦/EXP</strong> 순서<br/>
+            · 거절은 사유 선택 후 다음 미션 push (오늘 15개 한도)<br/>
+            · 마이 → 돌봄: 밥 3✦/밥아이템 · 재우기 무료 · 씻기기 5✦/비누<br/>
+            · 상점 상단: Mock 별조각 묶음 (실결제 없음)<br/>
+            · 홈의 '공유' 타일 → 캐릭터 카드 공유 ✦+10 (하루 1회)
+          </div>
+        </TweakSection>
+      </TweaksPanel>
+    </>
+  );
+}
+
+function boot() {
+  if (!window.PolarisV04 || !window.V04 || !window.V04UI || !window.V04Core ||
+      !window.V04Sys || !window.V04Onboarding ||
+      !window.DesignCanvas || !window.AndroidDevice || !window.P2_UI) {
+    return setTimeout(boot, 50);
+  }
+  ReactDOM.createRoot(document.getElementById('root')).render(<Root />);
+}
+boot();
+})();
+</script>
+</body>
+</html>

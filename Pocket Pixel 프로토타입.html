@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>Pocket Pixel — 인터랙티브 프로토타입</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Press+Start+2P&display=swap" rel="stylesheet" />
+<style>
+  html, body {
+    margin: 0; padding: 0;
+    background:
+      radial-gradient(circle at 15% 12%, #f4e4b5 0%, transparent 45%),
+      radial-gradient(circle at 85% 88%, #d4d8a8 0%, transparent 50%),
+      #e8e2c8;
+    font-family: 'DotGothic16', monospace;
+    color: #1d2310;
+    image-rendering: pixelated;
+  }
+  * { box-sizing: border-box; }
+  #root { width: 100vw; height: 100vh; }
+  button { font-family: inherit; }
+
+  /* pixel-grid overlay for canvas backdrop */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image:
+      linear-gradient(rgba(29,35,16,0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(29,35,16,0.05) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: rgba(29,35,16,0.3); }
+  ::-webkit-scrollbar-track { background: transparent; }
+
+  /* ── pixel animations ───────── */
+  @keyframes pix-idle {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-2px); }
+  }
+  @keyframes pix-bounce {
+    0%, 100% { transform: translateY(0); }
+    20%      { transform: translateY(-8px); }
+    40%      { transform: translateY(0); }
+    60%      { transform: translateY(-4px); }
+    80%      { transform: translateY(0); }
+  }
+  @keyframes pix-shake {
+    0%, 100% { transform: translateX(0); }
+    25%      { transform: translateX(-3px) rotate(-2deg); }
+    75%      { transform: translateX(3px) rotate(2deg); }
+  }
+  @keyframes pix-pulse {
+    0%, 100% { transform: scale(1); }
+    50%      { transform: scale(1.06); }
+  }
+  @keyframes pix-fall {
+    0%   { transform: translateY(0) rotate(0); opacity: 1; }
+    100% { transform: translateY(560px) rotate(360deg); opacity: 0; }
+  }
+  @keyframes pix-toast {
+    0%   { opacity: 0; transform: translateX(-50%) translateY(-6px); }
+    15%  { opacity: 1; transform: translateX(-50%) translateY(0); }
+    85%  { opacity: 1; transform: translateX(-50%) translateY(0); }
+    100% { opacity: 0; transform: translateX(-50%) translateY(-6px); }
+  }
+  @keyframes pix-scan {
+    0%, 100% { opacity: 0.3; transform: scale(0.8); }
+    50%      { opacity: 1;   transform: scale(1.2); }
+  }
+  .pix-idle   { animation: pix-idle   2s ease-in-out infinite; }
+  .pix-bounce { animation: pix-bounce 0.9s ease-out; }
+  .pix-shake  { animation: pix-shake  0.4s ease-in-out 3; }
+  .pix-pulse  { animation: pix-pulse  1.2s ease-in-out infinite; }
+  .pix-fall   { animation: pix-fall 2.4s linear forwards; }
+  .pix-scan-dot { animation: pix-scan 1.2s ease-in-out infinite; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script type="text/babel" src="design-canvas.jsx"></script>
+<script type="text/babel" src="tweaks-panel.jsx"></script>
+<script type="text/babel" src="pixel-data.jsx"></script>
+<script type="text/babel" src="pixel-char.jsx"></script>
+<script type="text/babel" src="pixel-screens-a.jsx"></script>
+<script type="text/babel" src="pixel-screens-b.jsx"></script>
+<script type="text/babel" src="pixel-app.jsx"></script>
+
+<script type="text/babel" data-presets="react">
+(function() {
+  const { DesignCanvas, DCSection, DCArtboard, DCPostIt,
+          PixelPrototype,
+          TweaksPanel, useTweaks, TweakSection, TweakRadio, TweakButton } = window;
+
+  const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+    "theme": "avocado",
+    "startScreen": "out",
+    "forcedResult": "auto"
+  }/*EDITMODE-END*/;
+
+  function PhoneArtboard({ themeKey, startScreen, forcedResult }) {
+    return (
+      <div style={{
+        width: '100%', height: '100%',
+        background: themeKey === 'iris' ? '#cdc1e0' : themeKey === 'coral' ? '#f0d4bc' : '#d6dfa8',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
+      }}>
+        <PixelPrototype
+          key={themeKey + startScreen + forcedResult}
+          themeKey={themeKey}
+          startScreen={startScreen}
+          forcedResult={forcedResult === 'auto' ? null : forcedResult}
+        />
+      </div>
+    );
+  }
+
+  function Root() {
+    const [tweaks, setTweak] = useTweaks(TWEAK_DEFAULTS);
+    if (!window.PixelPrototype) {
+      return <div style={{ padding: 24, fontFamily: 'DotGothic16, monospace' }}>로딩 중…</div>;
+    }
+    return (
+      <>
+        <DesignCanvas>
+          <DCSection id="variations"
+            title="Pocket Pixel · 인터랙티브 프로토타입 (4번째 비교안)"
+            subtitle="다마고치 LCD + 16-bit 도트 캐릭터 / Tamagotchi-style LCD with 16-bit pixel character. 세 가지 LCD 컬러.">
+            <DCArtboard id="avocado" label="A · 아보카도 LCD / Avocado" width={440} height={820}>
+              <PhoneArtboard themeKey="avocado" startScreen={tweaks.startScreen} forcedResult={tweaks.forcedResult}/>
+            </DCArtboard>
+            <DCArtboard id="coral" label="B · 코랄 LCD / Coral" width={440} height={820}>
+              <PhoneArtboard themeKey="coral" startScreen={tweaks.startScreen} forcedResult={tweaks.forcedResult}/>
+            </DCArtboard>
+            <DCArtboard id="iris" label="C · 아이리스 LCD / Iris" width={440} height={820}>
+              <PhoneArtboard themeKey="iris" startScreen={tweaks.startScreen} forcedResult={tweaks.forcedResult}/>
+            </DCArtboard>
+
+            <DCPostIt top={20} right={30} rotate={3} width={210}>
+              <strong>홈 → 미션 → 사진 → AI → 보상</strong> 흐름이 실제로 돌아가요. 캐릭터를 누르면 깜빡 반응해요.
+            </DCPostIt>
+            <DCPostIt top={300} right={30} rotate={-2} width={200}>
+              상점에서 모자·안경·망토 구매 → 캐릭터에 바로 픽셀로 입혀집니다.
+            </DCPostIt>
+            <DCPostIt top={580} right={30} rotate={2} width={200}>
+              오른쪽 패널에서 <strong>시작 화면</strong>(로그인/입양/메인) 전환 가능.
+            </DCPostIt>
+          </DCSection>
+        </DesignCanvas>
+
+        <TweaksPanel title="Tweaks">
+          <TweakSection title="LCD 컬러">
+            <TweakRadio label="LCD 톤" value={tweaks.theme} options={[
+              { value: 'avocado', label: '아보카도' },
+              { value: 'coral',   label: '코랄' },
+              { value: 'iris',    label: '아이리스' },
+            ]} onChange={v => setTweak('theme', v)} />
+          </TweakSection>
+          <TweakSection title="시작 화면">
+            <TweakRadio label="시작 위치" value={tweaks.startScreen} options={[
+              { value: 'out',   label: '로그인' },
+              { value: 'adopt', label: '캐릭터' },
+              { value: 'in',    label: '메인' },
+            ]} onChange={v => setTweak('startScreen', v)} />
+          </TweakSection>
+          <TweakSection title="AI 판독 결과">
+            <TweakRadio label="강제 결과" value={tweaks.forcedResult} options={[
+              { value: 'auto',    label: '자동' },
+              { value: 'success', label: '성공' },
+              { value: 'fail',    label: '실패' },
+            ]} onChange={v => setTweak('forcedResult', v)} />
+          </TweakSection>
+          <TweakSection title="액션">
+            <TweakButton label="↺ 프로토타입 리셋" onClick={() => window.location.reload()} />
+          </TweakSection>
+          <TweakSection title="안내">
+            <div style={{ fontSize: 12, lineHeight: 1.6, color: 'rgba(0,0,0,0.65)', padding: '4px 2px' }}>
+              · 3개 LCD 컬러를 캔버스에서 동시에 비교<br/>
+              · 각 디바이스 안에서 5탭 + 미션 풀 플로우 동작<br/>
+              · 일기 미션은 기본 <em>실패</em> 흐름 (재시도 안내)<br/>
+              · 상점에서 구매·장착이 캐릭터 도트에 즉시 반영
+            </div>
+          </TweakSection>
+        </TweaksPanel>
+      </>
+    );
+  }
+
+  function boot() {
+    if (!window.PixelPrototype || !window.DesignCanvas || !window.TweaksPanel) {
+      return setTimeout(boot, 60);
+    }
+    ReactDOM.createRoot(document.getElementById('root')).render(<Root />);
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
